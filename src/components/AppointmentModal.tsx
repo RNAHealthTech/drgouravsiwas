@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { doctorData } from '@/data/doctorData';
+import { buildWhatsAppUrl, formatAppointmentWhatsAppMessage } from '@/lib/whatsapp';
 import styles from './AppointmentModal.module.css';
 
 interface AppointmentModalProps {
@@ -25,6 +26,15 @@ export default function AppointmentModal({ isOpen, onClose, selectedType = 'Dire
 
   const [shouldRender, setShouldRender] = useState(isOpen);
   const [isAnimating, setIsAnimating] = useState(false);
+  const redirectTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let timer1: NodeJS.Timeout;
@@ -74,26 +84,21 @@ export default function AppointmentModal({ isOpen, onClose, selectedType = 'Dire
 
       if (response.ok) {
         setIsSuccess(true);
-        // Automatically open WhatsApp to doctor's mobile number with prefilled appointment details
-        const cleanDoctorPhone = doctorData.whatsapp.replace(/[^0-9]/g, '');
-        const text = encodeURIComponent(
-          `*New Appointment Booking Request*\n\n` +
-          `*Doctor:* ${doctorData.name}\n` +
-          `*Patient Name:* ${name}\n` +
-          `*Phone:* ${phone}\n` +
-          `*Email:* ${email}\n` +
-          `*Consultation Type:* ${consultationType}\n` +
-          `*Preferred Date:* ${date}\n` +
-          `*Preferred Time:* ${timeSlot}\n` +
-          `*Reason:* ${message || 'Consultation'}\n\n` +
-          `_Sent from Website Booking Portal_`
+        // Redirect directly after brief confirmation so browser popup blockers do not suppress WhatsApp navigation
+        const waUrl = buildWhatsAppUrl(
+          formatAppointmentWhatsAppMessage({
+            name,
+            phone,
+            email,
+            consultationType,
+            date,
+            timeSlot,
+            reason: message,
+          })
         );
-        const waUrl = `https://wa.me/${cleanDoctorPhone}?text=${text}`;
-        try {
-          window.open(waUrl, '_blank');
-        } catch {
-          // Handled by UI button if popup is blocked
-        }
+        redirectTimerRef.current = setTimeout(() => {
+          window.location.assign(waUrl);
+        }, 600);
       } else {
         const data = await response.json().catch(() => ({}));
         const errText = 
@@ -110,6 +115,10 @@ export default function AppointmentModal({ isOpen, onClose, selectedType = 'Dire
   };
 
   const resetForm = () => {
+    if (redirectTimerRef.current) {
+      clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
     setIsSuccess(false);
     setDate('');
     setTimeSlot('');
@@ -295,18 +304,17 @@ export default function AppointmentModal({ isOpen, onClose, selectedType = 'Dire
 
             <div className={styles.successActions}>
               <a
-                href={`https://wa.me/${doctorData.whatsapp.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-                  `*New Appointment Booking Request*\n\n` +
-                  `*Doctor:* ${doctorData.name}\n` +
-                  `*Patient Name:* ${name}\n` +
-                  `*Phone:* ${phone}\n` +
-                  `*Email:* ${email}\n` +
-                  `*Consultation Type:* ${consultationType}\n` +
-                  `*Preferred Date:* ${date}\n` +
-                  `*Preferred Time:* ${timeSlot}\n` +
-                  `*Reason:* ${message || 'Consultation'}\n\n` +
-                  `_Sent from Website Booking Portal_`
-                )}`}
+                href={buildWhatsAppUrl(
+                  formatAppointmentWhatsAppMessage({
+                    name,
+                    phone,
+                    email,
+                    consultationType,
+                    date,
+                    timeSlot,
+                    reason: message,
+                  })
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.whatsappActionBtn}

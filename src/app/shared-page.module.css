@@ -81,6 +81,11 @@
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.08);
 }
 
+.sectionHeaderCenter {
+  text-align: center;
+  margin-bottom: 60px;
+}
+
 /* ════════════════════════════════════════════
    Mobile & Tablet Responsiveness
    ════════════════════════════════════════════ */

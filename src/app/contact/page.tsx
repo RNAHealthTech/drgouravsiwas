@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { doctorData } from '@/data/doctorData';
+import { buildWhatsAppUrl, formatContactWhatsAppMessage } from '@/lib/whatsapp';
 import styles from '../shared-page.module.css';
 import { MapPin, Phone, Mail, Clock, CheckCircle2 } from 'lucide-react';
 import LiveOpdStatus from '@/components/LiveOpdStatus';
@@ -16,7 +17,17 @@ export default function ContactPage() {
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submittedWaUrl, setSubmittedWaUrl] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const redirectTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,11 +52,23 @@ export default function ContactPage() {
       });
 
       if (response.ok) {
+        const waUrl = buildWhatsAppUrl(
+          formatContactWhatsAppMessage({
+            name,
+            phone,
+            email,
+            message,
+          })
+        );
+        setSubmittedWaUrl(waUrl);
         setIsSuccess(true);
         setName('');
         setEmail('');
         setPhone('');
         setMessage('');
+        redirectTimerRef.current = setTimeout(() => {
+          window.location.assign(waUrl);
+        }, 600);
       } else {
         const data = await response.json().catch(() => ({}));
         const errText = 
@@ -150,15 +173,47 @@ export default function ContactPage() {
                   <CheckCircle2 size={48} color="var(--primary)" style={{ margin: '0 auto 16px' }} />
                   <h4 style={{ fontSize: '1.3rem', marginBottom: '8px', color: 'var(--text-main)' }}>Message Sent Successfully!</h4>
                   <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '24px' }}>
-                    Thank you for reaching out. We have received your inquiry and our team will get back to you shortly.
+                    Thank you for reaching out. We have received your inquiry and are redirecting you to WhatsApp to continue directly with our team.
                   </p>
-                  <button 
-                    type="button" 
-                    className="btn btn-outline" 
-                    onClick={() => setIsSuccess(false)}
-                  >
-                    Send Another Message
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+                    {submittedWaUrl && (
+                      <a
+                        href={submittedWaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                          backgroundColor: '#25D366',
+                          color: '#ffffff',
+                          fontWeight: 500,
+                          fontSize: '0.95rem',
+                          padding: '12px 24px',
+                          borderRadius: '4px',
+                          textDecoration: 'none',
+                          boxShadow: '0 4px 12px rgba(37, 211, 102, 0.25)',
+                        }}
+                      >
+                        Continue on WhatsApp ({doctorData.phone})
+                      </a>
+                    )}
+                    <button 
+                      type="button" 
+                      className="btn btn-outline" 
+                      onClick={() => {
+                        if (redirectTimerRef.current) {
+                          clearTimeout(redirectTimerRef.current);
+                          redirectTimerRef.current = null;
+                        }
+                        setIsSuccess(false);
+                        setSubmittedWaUrl('');
+                      }}
+                    >
+                      Send Another Message
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form 
@@ -261,7 +316,7 @@ export default function ContactPage() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            style={{ textAlign: 'center', marginBottom: '60px' }}
+            className={styles.sectionHeaderCenter}
           >
             <h2 style={{ fontSize: '3rem', color: 'var(--primary)', marginBottom: '16px' }}>OPD Schedule</h2>
             <p style={{ fontSize: '1.2rem', color: 'var(--text-muted)' }}>Plan your visit according to Dr. Gourav&apos;s availability.</p>
